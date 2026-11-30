@@ -7,7 +7,19 @@ import {
 } from "../utils/sesion";
 
 export const AUTH_URL = import.meta.env.VITE_AUTH_API_URL || "http://localhost:8081/api/v1";
-export const TIENDA_URL = import.meta.env.VITE_TIENDA_API_URL || "http://localhost:8082/api/v1";
+export const CATALOGO_URL = import.meta.env.VITE_CATALOGO_API_URL || "http://localhost:8082/api/v1";
+export const VENTAS_URL = import.meta.env.VITE_VENTAS_API_URL || "http://localhost:8083/api/v1";
+
+const SERVICIOS = {
+  [AUTH_URL]: "usuarios",
+  [CATALOGO_URL]: "catálogo",
+  [VENTAS_URL]: "ventas"
+};
+
+export function nombreServicio(url) {
+  const base = Object.keys(SERVICIOS).find((inicio) => url.startsWith(inicio));
+  return base ? SERVICIOS[base] : "la tienda";
+}
 
 export class ErrorApi extends Error {
   constructor(mensaje, estado) {
@@ -23,7 +35,9 @@ const MENSAJES = {
   403: "No tienes permisos para realizar esta acción.",
   404: "El recurso solicitado no existe.",
   409: "La operación no se puede realizar.",
-  500: "Ocurrió un error en el servidor."
+  500: "Ocurrió un error en el servidor.",
+  502: "El servicio no está disponible en este momento. El resto de la tienda sigue funcionando.",
+  503: "El servicio no está disponible en este momento. El resto de la tienda sigue funcionando."
 };
 
 export async function procesarRespuesta(response) {
@@ -44,7 +58,10 @@ async function llamar(url, opciones) {
   try {
     return await fetch(url, opciones);
   } catch {
-    throw new ErrorApi("No se pudo conectar con el servidor. Revisa que el backend esté encendido.", 0);
+    throw new ErrorApi(
+      `No se pudo conectar con el servicio de ${nombreServicio(url)}. Las demás secciones siguen funcionando.`,
+      0
+    );
   }
 }
 

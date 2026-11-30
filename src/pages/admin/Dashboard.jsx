@@ -23,25 +23,33 @@ const accesos = [
   { to: "/", titulo: "Tienda", texto: "Visualiza la tienda tal como la ven los clientes.", icono: "bi-shop" }
 ];
 
+function valorTarjeta(carga, servicio, calcular) {
+  if (carga.datos) return calcular(carga.datos);
+  if (carga.cargando) return { valor: "…", detalle: "Cargando..." };
+  return { valor: "—", detalle: `Servicio de ${servicio} no disponible` };
+}
 
 function Dashboard({ sesion }) {
-  const { datos, cargando, error, recargar } = useCarga(() =>
-    Promise.all([listarBoletas(), listarProductos(), listarUsuarios()])
-  );
-  if (!datos) {
-    return (
-      <>
-        <EncabezadoAdmin titulo={`¡Hola, ${sesion.nombre}!`} subtitulo="Resumen de las actividades de la tienda" />
-        <EstadoCarga cargando={cargando} error={error} onReintentar={recargar} />
-      </>
-    );
-  }
+  const ventasCarga = useCarga(listarBoletas);
+  const catalogoCarga = useCarga(listarProductos);
+  const usuariosCarga = useCarga(listarUsuarios);
 
-  const [ordenes, productos, usuarios] = datos;
+  const ordenes = ventasCarga.datos || [];
+  const productos = catalogoCarga.datos || [];
   const criticos = productos.filter((producto) => producto.stock <= producto.stockCritico);
-  const ventas = resumenVentas(ordenes);
-  const unidades = productos.reduce((suma, producto) => suma + producto.stock, 0);
-  const clientes = usuarios.filter((usuario) => usuario.rol === "CLIENTE").length;
+
+  const compras = valorTarjeta(ventasCarga, "ventas", (datos) => {
+    const ventas = resumenVentas(datos);
+    return { valor: ventas.cantidadPagadas, detalle: `Total vendido: ${formatearPrecio(ventas.totalVendido)}` };
+  });
+  const inventario = valorTarjeta(catalogoCarga, "catálogo", (datos) => ({
+    valor: datos.length,
+    detalle: `Inventario actual: ${datos.reduce((suma, producto) => suma + producto.stock, 0)} unidades`
+  }));
+  const cuentas = valorTarjeta(usuariosCarga, "usuarios", (datos) => ({
+    valor: datos.length,
+    detalle: `Clientes registrados: ${datos.filter((usuario) => usuario.rol === "CLIENTE").length}`
+  }));
 
   return (
     <>
@@ -49,13 +57,13 @@ function Dashboard({ sesion }) {
 
       <Row className="g-3 mb-4">
         <Col xs={12} md={4}>
-          <TarjetaEstadistica titulo="Compras" valor={ventas.cantidadPagadas} detalle={`Total vendido: ${formatearPrecio(ventas.totalVendido)}`} icono="bi-cart-check" color="primary" />
+          <TarjetaEstadistica titulo="Compras" valor={compras.valor} detalle={compras.detalle} icono="bi-cart-check" color="primary" />
         </Col>
         <Col xs={12} md={4}>
-          <TarjetaEstadistica titulo="Productos" valor={productos.length} detalle={`Inventario actual: ${unidades} unidades`} icono="bi-box-seam" color="success" />
+          <TarjetaEstadistica titulo="Productos" valor={inventario.valor} detalle={inventario.detalle} icono="bi-box-seam" color="success" />
         </Col>
         <Col xs={12} md={4}>
-          <TarjetaEstadistica titulo="Usuarios" valor={usuarios.length} detalle={`Clientes registrados: ${clientes}`} icono="bi-people" color="warning" />
+          <TarjetaEstadistica titulo="Usuarios" valor={cuentas.valor} detalle={cuentas.detalle} icono="bi-people" color="warning" />
         </Col>
       </Row>
 
@@ -91,6 +99,7 @@ function Dashboard({ sesion }) {
             <h2 className="h5 mb-0">Últimas órdenes</h2>
             <Link to="/admin/ordenes">Ver todas</Link>
           </div>
+          <EstadoCarga cargando={ventasCarga.cargando} error={ventasCarga.error} onReintentar={ventasCarga.recargar}>
           <Table responsive hover className="align-middle mb-0">
             <thead>
               <tr>
@@ -115,6 +124,7 @@ function Dashboard({ sesion }) {
               ))}
             </tbody>
           </Table>
+          </EstadoCarga>
         </Card.Body>
       </Card>
     </>

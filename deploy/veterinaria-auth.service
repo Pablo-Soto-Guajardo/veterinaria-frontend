@@ -1,11 +1,11 @@
 [Unit]
 Description=Veterinaria San Marcos Auth API
-After=network.target mariadb.service
+After=network.target mysql.service
 
 [Service]
 User=ubuntu
 EnvironmentFile=/etc/veterinaria/auth.env
-ExecStart=/usr/bin/java -jar /opt/veterinaria-auth/app.jar
+ExecStart=/usr/bin/java -Xmx384m -jar /opt/veterinaria-auth/app.jar
 Restart=on-failure
 RestartSec=5
 

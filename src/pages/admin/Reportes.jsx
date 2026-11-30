@@ -10,14 +10,13 @@ import { formatearPrecio } from "../../utils/precio";
 import { productosMasVendidos, resumenVentas, ventasPorCategoria } from "../../utils/reportes";
 
 function Reportes() {
-  const { datos, cargando, error, recargar } = useCarga(() =>
-    Promise.all([listarBoletas(), listarProductos(), listarCategorias()])
-  );
-  if (!datos) return <EstadoCarga cargando={cargando} error={error} onReintentar={recargar} />;
+  const { datos: ordenes, cargando, error, recargar } = useCarga(listarBoletas);
+  const { datos: productos } = useCarga(listarProductos);
+  const { datos: categorias } = useCarga(listarCategorias);
+  if (!ordenes) return <EstadoCarga cargando={cargando} error={error} onReintentar={recargar} />;
 
-  const [ordenes, productos, categorias] = datos;
   const resumen = resumenVentas(ordenes);
-  const porCategoria = ventasPorCategoria(ordenes, productos, categorias);
+  const porCategoria = ventasPorCategoria(ordenes, productos || [], categorias || []);
   const masVendidos = productosMasVendidos(ordenes);
 
   return (

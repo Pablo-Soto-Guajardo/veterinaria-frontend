@@ -68,6 +68,7 @@ export function crearApiFalsa({ duracionTokenMs = QUINCE_MINUTOS } = {}) {
     refresh: new Map()
   };
   const llamadas = [];
+  const caidos = new Set();
   let contadorRefresh = 0;
 
   function emitirSesion(usuario) {
@@ -100,10 +101,16 @@ export function crearApiFalsa({ duracionTokenMs = QUINCE_MINUTOS } = {}) {
     const metodo = (opciones.method || "GET").toUpperCase();
     const cuerpo = opciones.body ? JSON.parse(opciones.body) : null;
     const autorizacion = opciones.headers?.Authorization || "";
-    const servicio = direccion.port === "8081" || direccion.pathname.includes("auth-service") ? "auth" : "tienda";
+    const servicio =
+      direccion.port === "8081" || direccion.pathname.includes("auth-service")
+        ? "auth"
+        : direccion.port === "8083" || direccion.pathname.includes("ventas-service")
+          ? "ventas"
+          : "catalogo";
     const ruta = direccion.pathname.replace(/^.*\/v1/, "");
     const partes = ruta.split("/").filter(Boolean);
     llamadas.push({ servicio, metodo, ruta: `${ruta}${direccion.search}`, autorizacion });
+    if (caidos.has(servicio)) throw new TypeError("Failed to fetch");
 
     const claims = autorizacion.startsWith("Bearer ") ? leerToken(autorizacion.slice(7)) : null;
     const usuarioActual = claims ? db.usuarios.find((u) => u.correo === claims.sub) : null;
@@ -260,7 +267,7 @@ export function crearApiFalsa({ duracionTokenMs = QUINCE_MINUTOS } = {}) {
         const items = cuerpo.items.map(({ codigo, cantidad }) => {
           const producto = db.productos.find((p) => p.codigo === codigo);
           const precioUnitario = precioVigente(producto);
-          return { codigo, nombre: producto.nombre, precioUnitario, cantidad, subtotal: precioUnitario * cantidad, imagen: producto.imagen, producto };
+          return { codigo, nombre: producto.nombre, precioUnitario, cantidad, subtotal: precioUnitario * cantidad, imagen: producto.imagen, categoria: producto.categoria, categoriaNombre: conCategoria(producto).categoriaNombre, producto };
         });
         const total = items.reduce((suma, item) => suma + item.subtotal, 0);
         const sinStock = items.find((item) => item.producto.stock < item.cantidad);
@@ -338,5 +345,12 @@ export function crearApiFalsa({ duracionTokenMs = QUINCE_MINUTOS } = {}) {
     return error(404, "Ruta no encontrada");
   }
 
-  return { fetch: fetchFalso, db, llamadas, emitirSesion };
+  return {
+    fetch: fetchFalso,
+    db,
+    llamadas,
+    emitirSesion,
+    apagar: (servicio) => caidos.add(servicio),
+    encender: (servicio) => caidos.delete(servicio)
+  };
 }

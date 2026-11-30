@@ -1,21 +1,39 @@
-# Veterinaria San Marcos – Tienda online (React)
+# Veterinaria San Marcos – Frontend (React)
 
 Tienda online y panel de administración de la **Veterinaria San Marcos** (Rancagua), desarrollada para la
 asignatura **Desarrollo FullStack II (DSY1104)** de Duoc UC – Evaluación Parcial 3.
 
-Desde la Evaluación 3 el frontend se comunica por **API REST** con dos backend Spring Boot:
+El frontend se comunica por **API REST** con **tres microservicios** Spring Boot independientes. Cada uno
+tiene su propio repositorio, su propio proceso y **su propia base de datos**:
 
-| Repositorio | Responsabilidad | Puerto |
+| Repositorio | Responsabilidad | Puerto | Base de datos |
+| --- | --- | --- | --- |
+| Este repositorio (React) | Interfaz, sesión y rutas por rol | 5173 | — |
+| `veterinaria-auth` | Usuarios, login, JWT y renovación de token | 8081 | `veterinaria_auth` |
+| `veterinaria-catalogo` | Categorías, productos e inventario (stock) | 8082 | `veterinaria_catalogo` |
+| `veterinaria-ventas` | Compras, boletas y estados de las órdenes | 8083 | `veterinaria_ventas` |
+
+```
+                ┌──▶ Auth      (firma el JWT)            ──▶ MySQL veterinaria_auth
+React ──JWT─────┼──▶ Catálogo  (valida el JWT)           ──▶ MySQL veterinaria_catalogo
+                └──▶ Ventas    (valida el JWT)           ──▶ MySQL veterinaria_ventas
+                        │
+                        └──REST + X-Api-Key──▶ Catálogo  (reserva / devuelve stock)
+```
+
+### Qué pasa si se cae un microservicio
+
+Ningún servicio lee la base de datos de otro. Ventas guarda en cada boleta una copia (snapshot) del nombre,
+precio y categoría de los productos, así que no necesita al Catálogo para mostrar compras ni reportes.
+
+| Servicio caído | Sigue funcionando | Deja de funcionar |
 | --- | --- | --- |
-| Este repositorio (React) | Interfaz, sesión y rutas por rol | 5173 |
-| `veterinaria-auth` | Usuarios, login, JWT y renovación de token | 8081 |
-| `veterinaria-tienda` | Categorías, productos y boletas | 8082 |
+| Catálogo | Login, Mis compras, órdenes, reportes de ventas, usuarios | Ver productos y comprar (Ventas responde **503** sin cobrar ni guardar) |
+| Ventas | Login, catálogo, detalle de productos, carrito, CRUD de productos y usuarios | Comprar y ver órdenes |
+| Auth | Catálogo público y carrito; los tokens ya emitidos siguen siendo válidos | Iniciar sesión y administrar usuarios |
 
-```
-React ──POST /api/v1/auth/login──▶ Auth (firma el JWT)  ──▶ MySQL veterinaria_auth
-  │
-  └──GET/POST/PUT/DELETE /api/v1/... + "Authorization: Bearer <jwt>" ──▶ Tienda (valida el JWT) ──▶ MySQL veterinaria_tienda
-```
+En el frontend cada sección carga sus datos por separado (`useCarga` por servicio): si un microservicio no
+responde, solo esa tarjeta o tabla muestra "Servicio de X no disponible" y el resto del panel sigue en pie.
 
 La versión de la Evaluación 1 (HTML, CSS y JavaScript) se conserva en el repositorio
 [VeterinariaGrupo5](https://github.com/Pablo-Soto-Guajardo/VeterinariaGrupo5).
@@ -49,8 +67,11 @@ Requiere **Node.js 18 o superior** (probado en Node 18, 20 y 22). Las versiones 
 eligieron para que el proyecto funcione también en los computadores del laboratorio, que no siempre tienen
 la última versión de Node.
 
-1. Inicia los dos backend (`veterinaria-auth` y `veterinaria-tienda`) siguiendo sus README.
-2. Revisa `.env.development` (copia de `.env.example`): contiene las URL de las dos API.
+1. Inicia los tres microservicios siguiendo sus README, en este orden: `veterinaria-auth` (8081),
+   `veterinaria-catalogo` (8082) y `veterinaria-ventas` (8083). Auth, Catálogo y Ventas deben usar el mismo
+   `JWT_SECRET`; Catálogo y Ventas, la misma `SERVICIO_API_KEY`.
+2. Revisa `.env.development` (copia de `.env.example`): contiene las URL de las tres API
+   (`VITE_AUTH_API_URL`, `VITE_CATALOGO_API_URL` y `VITE_VENTAS_API_URL`).
 3. En este proyecto:
 
 ```bash
@@ -152,7 +173,8 @@ src/
 │   ├── http.js             Bearer, renovación del JWT y manejo de errores
 │   ├── authService.js      Login, registro y cierre de sesión (Auth)
 │   ├── usuarioService.js   CRUD de usuarios y perfil (Auth)
-│   ├── categoriaService.js productoService.js boletaService.js  (Tienda)
+│   ├── categoriaService.js productoService.js  (Catálogo)
+│   ├── boletaService.js    Compras y órdenes (Ventas)
 ├── utils/                  Sesión, roles, validaciones, carrito, precios, filtros y reportes
 ├── styles/tema.css         Identidad visual sobre Bootstrap
 └── test/                   Configuración y ayudas de pruebas
@@ -176,7 +198,7 @@ Revisión realizada en 375, 768, 1024 y 1440 px sobre las 37 rutas: sin desplaza
 
 ## Pruebas y cobertura
 
-**146 pruebas** en 27 archivos `.spec.js` / `.spec.jsx`, todas aprobadas.
+**151 pruebas** en 28 archivos `.spec.js` / `.spec.jsx`, todas aprobadas.
 
 | Métrica | Cobertura |
 | --- | --- |
@@ -186,39 +208,47 @@ Revisión realizada en 375, 768, 1024 y 1440 px sobre las 37 rutas: sin desplaza
 | Lines | 94,0 % |
 
 Las pruebas no necesitan los backend encendidos: `src/test/apiFalsa.js` reemplaza `fetch` (mock) por una API
-en memoria que imita los dos servicios, con JWT, refresh token y permisos por rol. Se prueban, entre otros:
+en memoria que imita los tres microservicios, con JWT, refresh token y permisos por rol, y que permite
+**apagar** un servicio. `Microservicios.spec.jsx` comprueba que con el Catálogo caído siguen funcionando el
+dashboard, Mis compras y los reportes, y que con Ventas caído siguen funcionando el dashboard y el catálogo. Se prueban, entre otros:
 el envío del header Bearer, la renovación automática del token (401 → refresh → reintento), la sesión que se
 mantiene al recargar, el cierre de sesión al no poder renovar, el menú del Vendedor y los accesos restringidos.
 `Checkout.spec.jsx` usa además `vi.mock` sobre `boletaService`.
 
 ## Despliegue en AWS EC2 (Guía 18)
 
-| Componente | Puerto | Acceso |
+Nginx actúa como **API Gateway**: el navegador solo ve el puerto 80 y Nginx reparte cada ruta a su
+microservicio.
+
+| Ruta pública | Destino | Acceso directo |
 | --- | --- | --- |
-| Nginx + React | 80 | Público |
-| Auth | 8081 | Solo 127.0.0.1 |
-| Tienda | 8082 | Solo 127.0.0.1 |
-| MariaDB | 3306 | Solo local |
+| `/` | React (`/var/www/veterinaria-san-marcos`) | Público |
+| `/api/auth-service/` | Auth 8081 | Solo 127.0.0.1 |
+| `/api/catalogo-service/` | Catálogo 8082 (`/v1/inventario/` bloqueado desde afuera) | Solo 127.0.0.1 |
+| `/api/ventas-service/` | Ventas 8083 | Solo 127.0.0.1 |
+| `/docs/auth/`, `/docs/catalogo/`, `/docs/ventas/` | Swagger de cada microservicio | — |
+| MySQL 8 | 3306, tres bases y tres usuarios | Solo local |
 
-En el grupo de seguridad abre solo **22** (tu IP) y **80**. Los archivos de apoyo están en `deploy/`:
-`veterinaria-san-marcos.nginx.conf`, `veterinaria-auth.service`, `veterinaria-tienda.service` y los
-ejemplos `auth.env.example` / `tienda.env.example`.
+Los archivos de apoyo están en `deploy/`: `veterinaria-san-marcos.nginx.conf`, un `.service` por microservicio
+y los ejemplos `auth.env.example`, `catalogo.env.example` y `ventas.env.example`. Usa **MySQL 8** (no MariaDB).
 
-1. **EC2**: `sudo apt update && sudo apt install -y mariadb-server openjdk-21-jre-headless nginx`
-2. **Bases** (en `sudo mariadb`): crear `veterinaria_auth` y `veterinaria_tienda` con los usuarios
-   `auth_app` y `tienda_app`, cada uno con permisos solo sobre su base.
-3. **JAR**: en cada backend `.\mvnw.cmd clean package` y copiar con `scp` a `/tmp/veterinaria-auth.jar` y
-   `/tmp/veterinaria-tienda.jar`; moverlos a `/opt/veterinaria-auth/app.jar` y `/opt/veterinaria-tienda/app.jar`.
-4. **Variables**: crear `/etc/veterinaria/auth.env` y `/etc/veterinaria/tienda.env` desde los ejemplos
-   (mismo `JWT_SECRET` en ambos), `sudo chmod 600 /etc/veterinaria/*.env`.
-5. **systemd**: copiar los `.service` a `/etc/systemd/system/` y ejecutar
-   `sudo systemctl daemon-reload && sudo systemctl enable --now veterinaria-auth veterinaria-tienda`.
-6. **React**: `npm run build` (usa `.env.production`: `/api/auth-service/v1` y `/api/store-service/v1`),
-   copiar `dist/` a `/var/www/veterinaria-san-marcos`.
+1. **EC2**: `sudo apt update && sudo apt install -y mysql-server openjdk-21-jre-headless nginx`
+2. **Bases** (en `sudo mysql`): crear `veterinaria_auth`, `veterinaria_catalogo` y `veterinaria_ventas` con los
+   usuarios `auth_app`, `catalogo_app` y `ventas_app`, cada uno con permisos solo sobre su base.
+3. **JAR**: en cada backend `.\mvnw.cmd clean package` y dejarlos en `/opt/veterinaria-auth/app.jar`,
+   `/opt/veterinaria-catalogo/app.jar` y `/opt/veterinaria-ventas/app.jar`.
+4. **Variables**: crear `/etc/veterinaria/auth.env`, `catalogo.env` y `ventas.env` desde los ejemplos (mismo
+   `JWT_SECRET` en los tres, misma `SERVICIO_API_KEY` en Catálogo y Ventas), `sudo chmod 600 /etc/veterinaria/*.env`.
+5. **systemd**: copiar los tres `.service` a `/etc/systemd/system/` y ejecutar
+   `sudo systemctl daemon-reload && sudo systemctl enable --now veterinaria-auth veterinaria-catalogo veterinaria-ventas`.
+6. **React**: `npm run build` (usa `.env.production`), copiar `dist/` a `/var/www/veterinaria-san-marcos`.
 7. **Nginx**: copiar `deploy/veterinaria-san-marcos.nginx.conf` a `/etc/nginx/sites-available/`, enlazarlo
    en `sites-enabled`, `sudo nginx -t && sudo systemctl reload nginx`.
-8. **Swagger sin abrir puertos**: `ssh -i CLAVE.pem -L 18081:127.0.0.1:8081 -L 18082:127.0.0.1:8082 ubuntu@IP`
-   y abrir `http://localhost:18081/swagger-ui/index.html` y `http://localhost:18082/swagger-ui/index.html`.
+8. **Swagger**: `http://IP/docs/auth/swagger-ui/index.html`, `/docs/catalogo/...` y `/docs/ventas/...`.
+
+**Demostrar la resiliencia:** `sudo systemctl stop veterinaria-catalogo` y recargar la tienda: Mis compras,
+órdenes y reportes siguen funcionando, y comprar responde "El catálogo no está disponible". Luego
+`sudo systemctl start veterinaria-catalogo`.
 
 La regla `try_files $uri $uri/ /index.html` permite recargar rutas internas como `/productos/ME005`.
 

@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import { crearToken } from "../test/apiFalsa";
 import { iniciarSesionComo } from "../test/sesiones";
 import { CLAVE_TOKEN, leerToken } from "../utils/sesion";
-import { ErrorApi, TIENDA_URL, procesarRespuesta, solicitud } from "./http";
+import { ErrorApi, CATALOGO_URL, procesarRespuesta, solicitud, VENTAS_URL } from "./http";
 import { listarBoletas } from "./boletaService";
 import { listarProductos } from "./productoService";
 
@@ -18,7 +18,7 @@ describe("cliente HTTP (fetch + JWT)", () => {
     iniciarSesionComo("ADMIN");
     await listarBoletas();
     const [url, opciones] = vi.mocked(fetch).mock.calls[0];
-    expect(url).toBe(`${TIENDA_URL}/boletas`);
+    expect(url).toBe(`${VENTAS_URL}/boletas`);
     expect(opciones.headers.Authorization).toBe(`Bearer ${leerToken()}`);
   });
 
@@ -39,8 +39,8 @@ describe("cliente HTTP (fetch + JWT)", () => {
 
   it("si el servidor está apagado, informa un error de conexión", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
-    await expect(solicitud(TIENDA_URL, "/productos", { publico: true })).rejects.toThrow(
-      "No se pudo conectar con el servidor"
+    await expect(solicitud(CATALOGO_URL, "/productos", { publico: true })).rejects.toThrow(
+      "No se pudo conectar con el servicio de catálogo"
     );
   });
 

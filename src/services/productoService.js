@@ -1,4 +1,4 @@
-import { TIENDA_URL, solicitud } from "./http";
+import { CATALOGO_URL, solicitud } from "./http";
 
 function aCuerpo(datos) {
   const numero = (valor) => (valor === "" || valor === null || valor === undefined ? null : Number(valor));
@@ -16,25 +16,25 @@ function aCuerpo(datos) {
   };
 }
 
-export const listarProductos = () => solicitud(TIENDA_URL, "/productos", { publico: true });
+export const listarProductos = () => solicitud(CATALOGO_URL, "/productos", { publico: true });
 
 export const listarProductosEnOferta = () =>
-  solicitud(TIENDA_URL, "/productos?oferta=true", { publico: true });
+  solicitud(CATALOGO_URL, "/productos?oferta=true", { publico: true });
 
 export const listarProductosCriticos = () =>
-  solicitud(TIENDA_URL, "/productos?criticos=true", { publico: true });
+  solicitud(CATALOGO_URL, "/productos?criticos=true", { publico: true });
 
 export const listarProductosPorCategoria = (idCategoria) =>
-  solicitud(TIENDA_URL, `/productos?categoria=${encodeURIComponent(idCategoria)}`, { publico: true });
+  solicitud(CATALOGO_URL, `/productos?categoria=${encodeURIComponent(idCategoria)}`, { publico: true });
 
 export const obtenerProducto = (codigo) =>
-  solicitud(TIENDA_URL, `/productos/${encodeURIComponent(codigo)}`, { publico: true });
+  solicitud(CATALOGO_URL, `/productos/${encodeURIComponent(codigo)}`, { publico: true });
 
 export const crearProducto = (datos) =>
-  solicitud(TIENDA_URL, "/productos", { method: "POST", body: aCuerpo(datos) });
+  solicitud(CATALOGO_URL, "/productos", { method: "POST", body: aCuerpo(datos) });
 
 export const actualizarProducto = (codigo, datos) =>
-  solicitud(TIENDA_URL, `/productos/${encodeURIComponent(codigo)}`, { method: "PUT", body: aCuerpo(datos) });
+  solicitud(CATALOGO_URL, `/productos/${encodeURIComponent(codigo)}`, { method: "PUT", body: aCuerpo(datos) });
 
 export const eliminarProducto = (codigo) =>
-  solicitud(TIENDA_URL, `/productos/${encodeURIComponent(codigo)}`, { method: "DELETE" });
+  solicitud(CATALOGO_URL, `/productos/${encodeURIComponent(codigo)}`, { method: "DELETE" });

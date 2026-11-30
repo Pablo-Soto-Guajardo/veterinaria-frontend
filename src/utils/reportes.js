@@ -17,21 +17,19 @@ export function resumenVentas(ordenes) {
   };
 }
 
-export function ventasPorCategoria(ordenes, productos, categorias) {
+export function ventasPorCategoria(ordenes, productos = [], categorias = []) {
   const totales = {};
   for (const orden of ordenesPagadas(ordenes)) {
     for (const item of orden.items) {
       const producto = productos.find((p) => p.codigo === item.codigo);
-      const idCategoria = producto ? producto.categoria : "sin-categoria";
-      totales[idCategoria] = (totales[idCategoria] || 0) + item.precioUnitario * item.cantidad;
+      const id = item.categoria || (producto ? producto.categoria : "sin-categoria");
+      const nombre =
+        item.categoriaNombre || categorias.find((c) => c.id === id)?.nombre || "Sin categoría";
+      if (!totales[id]) totales[id] = { id, nombre, total: 0 };
+      totales[id].total += item.precioUnitario * item.cantidad;
     }
   }
-  return Object.entries(totales)
-    .map(([id, total]) => {
-      const categoria = categorias.find((c) => c.id === id);
-      return { id, nombre: categoria ? categoria.nombre : "Sin categoría", total };
-    })
-    .sort((a, b) => b.total - a.total);
+  return Object.values(totales).sort((a, b) => b.total - a.total);
 }
 
 export function productosMasVendidos(ordenes, limite = 5) {
