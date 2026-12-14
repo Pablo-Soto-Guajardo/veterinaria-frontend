@@ -15,7 +15,7 @@ import { formatearFecha } from "../../utils/texto";
 
 function DetalleUsuario() {
   const { run } = useParams();
-  // Primero el usuario (backend Auth) y luego sus boletas (backend Tienda),
+  // Primero el usuario (microservicio Auth) y luego sus boletas (microservicio Ventas),
   // que se relacionan por el correo.
   const { datos, cargando, error } = useCarga(async () => {
     const usuario = await obtenerUsuario(run);

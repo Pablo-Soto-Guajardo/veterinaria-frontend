@@ -8,7 +8,7 @@ describe("Página DetalleProducto", () => {
   it("muestra el producto obtenido desde el parámetro de la URL", async () => {
     renderConRouter(<DetalleProducto onAgregar={vi.fn()} />, { ruta: "/productos/ME013", rutaPatron: "/productos/:codigo" });
     expect(await screen.findByRole("heading", { level: 1, name: "Apoquel 16mg (Oclacitinib)" })).toBeInTheDocument();
-    // Comprueba que se llamó al endpoint versionado del backend Tienda.
+    // Comprueba que se llamó al endpoint versionado del microservicio Catálogo.
     expect(fetch).toHaveBeenCalledWith("http://localhost:8082/api/v1/productos/ME013", expect.any(Object));
     expect(screen.getByRole("heading", { name: "Productos relacionados" })).toBeInTheDocument();
   });

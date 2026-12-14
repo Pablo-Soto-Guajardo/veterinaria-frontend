@@ -1,7 +1,7 @@
 # Veterinaria San Marcos – Frontend (React)
 
 Tienda online y panel de administración de la **Veterinaria San Marcos** (Rancagua), desarrollada para la
-asignatura **Desarrollo FullStack II (DSY1104)** de Duoc UC – Evaluación Parcial 3.
+asignatura **Desarrollo FullStack II (DSY1104)** de Duoc UC – Evaluación Final Transversal.
 
 El frontend se comunica por **API REST** con **tres microservicios** Spring Boot independientes. Cada uno
 tiene su propio repositorio, su propio proceso y **su propia base de datos**:
