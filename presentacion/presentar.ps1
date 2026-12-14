@@ -5,7 +5,7 @@
   están publicadas en el README de veterinaria-auth; nunca pongas aquí claves reales.
 #>
 param(
-  [string]$Ip = "44.209.179.192",   # IP elástica de AWS. Si cambias de cuenta, cambia solo esta línea.
+  [string]$Ip = "174.129.239.126",   # IP elástica de AWS. Si cambias de cuenta, cambia solo esta línea.
   [string]$Frontend = "",           # Ruta de veterinaria-frontend. Vacía = la busca sola.
   [switch]$SoloToken                # Solo saca un token nuevo y lo copia al portapapeles.
 )
