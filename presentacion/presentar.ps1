@@ -61,15 +61,37 @@ if (-not $Frontend) {
 if ($Frontend) { Ok $Frontend }
 else { Mal "No la encontré. Ejecuta:  .\presentar.ps1 -Frontend 'C:\ruta\veterinaria-frontend'" }
 
-# 2. Navegador (Chrome o, si no está, Edge) -------------------------------------------------------------------
+# 2. Navegador (Chrome; si no está, Brave o Edge) ----------------------------------
 $navegador = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
                "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
                "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
+               "$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe",
+               "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe",
                "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
                "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
              Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
-# 3. Servicios en AWS -------------------------------------------------------------
+# 3. Terminal de pruebas: el coverage corre mientras se revisa AWS --------------------
+$inicio  = Get-Date
+$reporte = if ($Frontend) { Join-Path $Frontend "coverage\index.html" } else { $null }
+if ($Frontend) {
+  Paso "Abriendo la terminal de pruebas (npm run coverage tarda ~1 minuto)"
+  $comandos = @"
+`$Host.UI.RawUI.WindowTitle = 'Pruebas - veterinaria-frontend'
+Set-Location -LiteralPath '$Frontend'
+if (-not (Test-Path node_modules)) { Write-Host 'Instalando dependencias (primera vez, 1 a 2 minutos)...' -ForegroundColor Cyan; npm ci }
+npm run coverage
+try { Import-Module PSReadLine -ErrorAction Stop; [Microsoft.PowerShell.PSConsoleReadLine]::AddToHistory('$DemoPruebas') } catch {}
+Write-Host ''
+Write-Host 'Listo. En la diapositiva 17 aprieta FLECHA ARRIBA y ENTER para correr:' -ForegroundColor Cyan
+Write-Host '  $DemoPruebas' -ForegroundColor Yellow
+"@
+  $codificado = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($comandos))
+  Start-Process powershell -ArgumentList "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $codificado
+  Ok "Terminal 'Pruebas' abierta."
+}
+
+# 4. Servicios en AWS -------------------------------------------------------------
 Paso "Revisando que AWS responda en $Base (espera hasta 1 minuto por servicio)"
 $servicios = [ordered]@{
   "Tienda (Nginx)" = "$Base/"
@@ -86,56 +108,61 @@ foreach ($nombre in $servicios.Keys) {
   if ($listo) { Ok $nombre } else { Mal "$nombre no responde. ¿Está encendido el Lab? ¿Levantaron los servicios?" }
 }
 
-# 4. Token para Swagger -------------------------------------------------------------
+# 5. Token para Swagger -------------------------------------------------------------
 $hayToken = Copiar-Token
 
-# 5. Pestañas, en el orden en que se usan -------------------------------------------------
-Paso "Abriendo las pestañas"
-$pestanas = @(
-  "$Base/login",                                        # 1 Pablo  (diap. 6): admin + F5 + menú en celular
-  "$Base/docs/catalogo/swagger-ui/index.html",          # 2 Maxi   (diap. 8): GET 200, POST 401 y 201
-  "$Base/productos",                                    # 3 Maxi   (diap. 10): grilla en vista de celular
-  "$Base/login",                                        # 4 Pascal (diap. 14): cliente + compra + /admin/usuarios
-  "$GitHub/veterinaria-catalogo/commits/main",          # 5 Maxi   (diap. 16): historial de commits
-  "$Base/docs/ventas/swagger-ui/index.html",            # 6 extra para preguntas
-  "$Base/docs/auth/swagger-ui/index.html"               # 7 extra para preguntas
+# 6. Esperar el reporte de cobertura, para abrirlo en su lugar (diapositiva 17) -------
+$hayReporte = $false
+if ($reporte) {
+  Paso "Esperando que termine npm run coverage (máximo 6 minutos)"
+  $limite = (Get-Date).AddMinutes(6)
+  while ((Get-Date) -lt $limite) {
+    if ((Test-Path $reporte) -and ((Get-Item $reporte).LastWriteTime -gt $inicio)) { $hayReporte = $true; break }
+    Write-Host "." -NoNewline
+    Start-Sleep -Seconds 5
+  }
+  Write-Host ""
+  if ($hayReporte) { Start-Sleep -Seconds 2; Ok "Reporte de cobertura listo." }
+  else { Mal "El coverage no terminó a tiempo; revisa la ventana 'Pruebas'. Abro las pestañas sin el reporte." }
+}
+
+# 7. Pestañas en el orden de la presentación -------------------------------------------
+Paso "Abriendo las pestañas en el orden de la presentación"
+$plan = @(
+  @{ url = "$Base/login";                               quien = "PABLO ";  diapo = "6";  que = "Iniciar sesión EN VIVO con admin@duoc.cl, F5 y achicar la ventana" },
+  @{ url = "$Base/docs/catalogo/swagger-ui/index.html"; quien = "MAXI  ";  diapo = "8";  que = "Swagger de Catálogo: GET 200, Logout -> POST 401, Authorize -> POST 201" },
+  @{ url = "$Base/productos";                           quien = "MAXI  ";  diapo = "10"; que = "F12 -> vista de celular: la grilla pasa a una columna" },
+  @{ url = "$Base/login";                               quien = "PASCAL";  diapo = "14"; que = "Pagar con 4111 1111 1111 1111 y luego escribir /admin/usuarios" },
+  @{ url = "$GitHub/veterinaria-catalogo/commits/main"; quien = "MAXI  ";  diapo = "16"; que = "Historial de commits con los autores" }
 )
+if ($hayReporte) {
+  $plan += @{ url = ([Uri]$reporte).AbsoluteUri;        quien = "PASCAL";  diapo = "17"; que = "Reporte de cobertura (antes: flecha arriba + Enter en la ventana 'Pruebas')" }
+}
+$plan += @{ url = "$Base/docs/ventas/swagger-ui/index.html"; quien = "EXTRA ";  diapo = "-";  que = "Swagger de Ventas, por si lo piden en las preguntas" }
+$plan += @{ url = "$Base/docs/auth/swagger-ui/index.html";   quien = "EXTRA ";  diapo = "-";  que = "Swagger de Auth, por si lo piden en las preguntas" }
+
+$urls = $plan | ForEach-Object { $_.url }
 if ($navegador) {
-  Start-Process $navegador -ArgumentList (@("--new-window", "--start-maximized") + $pestanas)
+  Start-Process $navegador -ArgumentList (@("--new-window", "--start-maximized") + $urls)
 } else {
-  $pestanas | ForEach-Object { Start-Process $_; Start-Sleep -Milliseconds 400 }
+  $urls | ForEach-Object { Start-Process $_; Start-Sleep -Milliseconds 400 }
 }
-Ok "$($pestanas.Count) pestañas abiertas."
-
-# 6. Terminal de pruebas ---------------
-if ($Frontend) {
-  Paso "Abriendo la terminal de pruebas (npm run coverage tarda ~1 minuto)"
-  $reporte = Join-Path $Frontend "coverage\index.html"
-  $abrir = if ($navegador) { "Start-Process '$navegador' -ArgumentList '`"$reporte`"'" } else { "Start-Process '$reporte'" }
-  $comandos = @"
-`$Host.UI.RawUI.WindowTitle = 'Pruebas - veterinaria-frontend'
-Set-Location -LiteralPath '$Frontend'
-if (-not (Test-Path node_modules)) { Write-Host 'Instalando dependencias (primera vez, 1 a 2 minutos)...' -ForegroundColor Cyan; npm ci }
-npm run coverage
-if (Test-Path '$reporte') { $abrir }
-try { Import-Module PSReadLine -ErrorAction Stop; [Microsoft.PowerShell.PSConsoleReadLine]::AddToHistory('$DemoPruebas') } catch {}
-Write-Host ''
-Write-Host 'Listo. En la diapositiva 17 aprieta FLECHA ARRIBA y ENTER para correr:' -ForegroundColor Cyan
-Write-Host '  $DemoPruebas' -ForegroundColor Yellow
-"@
-  $codificado = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($comandos))
-  Start-Process powershell -ArgumentList "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $codificado
-  Ok "Terminal abierta; el reporte de cobertura se abrirá como última pestaña al terminar."
+Ok "$($urls.Count) pestañas abiertas."
+Write-Host ""
+$n = 1
+foreach ($p in $plan) {
+  Write-Host ("   Pestaña {0}  {1}  diapo {2,-2}  {3}" -f $n, $p.quien, $p.diapo, $p.que)
+  $n++
 }
 
-# 7. Lo que queda a mano ------------------------------------------------------------
-Paso "Falta hacer a mano (1 minuto)"
+# 8. Lo que queda a mano ------------------------------------------------------------
+Paso "Falta hacer a mano antes de empezar (1 minuto)"
 if ($hayToken) {
   Write-Host "   1. Pestaña 2 (Swagger Catálogo): Authorize -> Ctrl+V -> Authorize -> Close."
 } else {
-  Write-Host "   1. Pestaña 7 (Swagger Auth): POST /api/v1/auth/login con el admin, copiar el token y pegarlo en Authorize de la pestaña 2."
+  Write-Host "   1. Última pestaña (Swagger Auth): POST /api/v1/auth/login con el admin, copiar el token y pegarlo en Authorize de la pestaña 2."
 }
-Write-Host "   2. Pestaña 4: entrar con cliente@gmail.com y dejar un producto en el carrito."
-Write-Host "   3. Dejar la pestaña 1 sin sesión para Pablo."
+Write-Host "   2. Pestaña 4: entrar con cliente@gmail.com y dejar un producto en el carrito (queda listo para que Pascal pague)."
+Write-Host "   3. Pestaña 1: NO iniciar sesión; Pablo lo hace en vivo."
 Write-Host "   4. Si pasan más de 15 minutos antes de la demo de Maxi, doble clic en TOKEN.bat y volver a pegar."
 Write-Host ""
